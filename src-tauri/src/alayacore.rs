@@ -30,6 +30,27 @@ use crate::wire;
 /// because a client that knows only the older format has no other way to
 /// learn that a newer one exists (adapter-guide, "Protocol Version").
 ///
+/// v20: one command renamed, and nothing else. `:mcp_confirm` is
+/// `:mcp_authorize` — it does not confirm anything (the confirmation is the
+/// dialog the user answers before the browser opens); it carries the
+/// authorization code the browser produced to the flow waiting for it. The word
+/// `confirm` now names one thing here, the pending tool call (`:tool_confirm`).
+/// `:mcp_decline` and `:mcp_skip` are unchanged. No alias, following v16 and
+/// v19: a second name for a command on the wire is what the core's
+/// vocabulary doc exists to prevent, so a client still sending the old one
+/// gets `REQUEST_UNKNOWN_COMMAND` — which is what the number moving is for.
+/// Nothing in a session file changes (a file carries no commands), so the
+/// upgrade of a user's sessions is the frontmatter line this constant writes.
+///
+/// v19: the wire lost its one write path into the model list — `:model_sync`
+/// is gone. The adapter edits `model.conf` and sends `:model_load`, which was
+/// always the file `:model_sync` rewrote (see this repo's model-config module,
+/// `src-elm/src/Session/ModelConfig.elm`).
+///
+/// v18: `:cancel` gained one optional argument, `keep_steering` (stop the task,
+/// leave the queued steering to run next). The bare form every adapter sent
+/// before is unchanged, so this client was unaffected.
+///
 /// v17: the command plane's vocabulary, and what a command accepts. CI is
 /// `{command_id, name, args}` and CO is `{command_id, result, is_error}` —
 /// "call_id"/"input"/"output" belong to the tool plane (AF/UF), where the id
@@ -86,7 +107,7 @@ use crate::wire;
 /// reason is invisible in a GUI build (the core's stderr is not the terminal)
 /// unless this backend reads it — see `close_child_gracefully`'s twin, the
 /// disconnect path in `reader.rs`, for what reaches the user.
-pub const SUPPORTED_MESSAGE_VERSION: i64 = 19;
+pub const SUPPORTED_MESSAGE_VERSION: i64 = 20;
 
 /// How far into a session file its frontmatter is searched.
 ///

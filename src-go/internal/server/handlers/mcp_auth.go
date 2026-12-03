@@ -49,9 +49,9 @@ func startMcpAuth(h *Handler, args struct {
 	filledURL, err := mcp.StartAuthFlow(args.ServerName, args.AuthURL, openBrowser, func(res mcp.Result) {
 		if res.Code != nil {
 			input := fmt.Sprintf("%s %s %s", args.ServerName, *res.Code, res.RedirectURI)
-			log.Printf("[mcp_auth] Sending mcp_confirm: %s", input)
-			if _, err := s.SendCmd("mcp_confirm", input); err != nil {
-				log.Printf("[mcp_auth] mcp_confirm failed: %v", err)
+			log.Printf("[mcp_auth] Sending mcp_authorize: %s", input)
+			if _, err := s.SendCmd("mcp_authorize", input); err != nil {
+				log.Printf("[mcp_auth] mcp_authorize failed: %v", err)
 			}
 		} else {
 			log.Printf("[mcp_auth] Auth failed/cancelled — sending mcp_decline %s", args.ServerName)

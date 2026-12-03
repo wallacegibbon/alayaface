@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -350,6 +351,103 @@ func TestIntegrationCommandRoundtrips(t *testing.T) {
 	// Errors: unknown session.
 	if msg := e.rpcErr(t, "alayacore_model_set", map[string]any{"sessionId": "nope", "modelId": 1}); msg != "Session not found" {
 		t.Errorf("model_set on unknown session = %q", msg)
+	}
+}
+
+// ─── MCP OAuth: the callback answers the pending authorization ──────
+//
+// AlayaCore v20 renamed the command that carries the authorization code
+// (`mcp_confirm` → `mcp_authorize`) and shipped no alias, so an adapter still
+// sending the old name gets REQUEST_UNKNOWN_COMMAND and the server is never
+// authorized — silently, because the browser half of the flow succeeded and the
+// user sees "Authorization Successful". The command is not typed by anyone: this
+// backend writes it from its own callback handler, so nothing in the UI shows the
+// refusal. Driving the flow end to end (fill URL → HTTP callback → CI frame → CO)
+// is the only place the wire name is observable.
+//
+// The decline half is asserted too: a mismatched `state` must settle MCP init
+// with mcp_decline rather than leave the server pending forever.
+
+// startMcpFlow runs fill_mcp_auth_url (the form that starts the callback
+// listener without opening a browser) and returns the state + callback URL the
+// provider would redirect back to.
+func startMcpFlow(t *testing.T, e *testEnv, sid, server string) (state, callback string) {
+	t.Helper()
+	body := e.rpcOK(t, "fill_mcp_auth_url", map[string]any{
+		"sessionId":  sid,
+		"serverName": server,
+		"authUrl":    "https://example.invalid/authorize?redirect_uri={{redirect_uri}}&state={{state}}",
+	})
+	var filled string
+	if err := json.Unmarshal(body, &filled); err != nil {
+		t.Fatalf("fill_mcp_auth_url: bad body %q: %v", body, err)
+	}
+	u, err := url.Parse(filled)
+	if err != nil {
+		t.Fatalf("filled auth url %q: %v", filled, err)
+	}
+	// The placeholders are filled with a real redirect_uri (query-escaped, so
+	// Query().Get decodes it back) and the state this callback server expects.
+	state = u.Query().Get("state")
+	callback = u.Query().Get("redirect_uri")
+	if state == "" || !strings.HasPrefix(callback, "http://127.0.0.1:") {
+		t.Fatalf("filled auth url carries no state/callback: %q", filled)
+	}
+	return state, callback
+}
+
+// completeMcpCallback is the browser coming back: one GET on the callback URL.
+func completeMcpCallback(t *testing.T, callback, query string) {
+	t.Helper()
+	resp, err := http.Get(callback + "?" + query)
+	if err != nil {
+		t.Fatalf("callback request: %v", err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.ReadAll(resp.Body)
+}
+
+func TestIntegrationMcpAuthorizeCompletesTheFlow(t *testing.T) {
+	e := newTestEnv(t, "")
+	sid := e.createSession(t)
+
+	state, callback := startMcpFlow(t, e, sid, "srv-a")
+	completeMcpCallback(t, callback, "code=the-code&state="+state)
+
+	// The first CO on this session's wire is the flow's answer: nothing else
+	// sends a command here. Matching on the TAG rather than on the name is what
+	// makes a rename show up as this message instead of a 6s wait timeout.
+	co := e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
+		return p["tag"] == "CO"
+	})
+	js := co["json"].(map[string]any)
+	if js["name"] != "mcp_authorize" {
+		t.Fatalf("the OAuth callback sent %q — AlayaCore v20 renamed it to mcp_authorize and ships no alias, so the core refuses it and the server is never authorized: %v", js["name"], js)
+	}
+	if js["is_error"] == true {
+		t.Fatalf("mcp_authorize was refused: %v", js["result"])
+	}
+	if got := js["result"].(map[string]any)["server"]; got != "srv-a" {
+		t.Errorf("mcp_authorize result = %v, want server srv-a", js["result"])
+	}
+}
+
+func TestIntegrationMcpAuthorizeStateMismatchDeclines(t *testing.T) {
+	e := newTestEnv(t, "")
+	sid := e.createSession(t)
+
+	state, callback := startMcpFlow(t, e, sid, "srv-b")
+	completeMcpCallback(t, callback, "code=the-code&state=not-"+state)
+
+	co := e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
+		return p["tag"] == "CO"
+	})
+	js := co["json"].(map[string]any)
+	if js["name"] != "mcp_decline" {
+		t.Fatalf("a mismatched state answered with %q, want mcp_decline: %v", js["name"], js)
+	}
+	if got := js["result"].(map[string]any)["server"]; got != "srv-b" {
+		t.Errorf("mcp_decline result = %v, want server srv-b", got)
 	}
 }
 

@@ -12,9 +12,12 @@
 //
 // v17: CI is {command_id, name, args} and CO is {command_id, result,
 // is_error}; every CO error carries a code from the protocol vocabulary.
-// v16 names are implemented too (`reasoning_level_set`, `mcp_skip`), because
-// a stand-in that answers an older vocabulary hides exactly the drift this
-// test double exists to catch.
+// v20: the command that carries an OAuth authorization code is `mcp_authorize`,
+// not `mcp_confirm`. The core shipped no alias, so answering the retired name
+// here would be inventing one — and a client still sending it would pass a test
+// the real core refuses with REQUEST_UNKNOWN_COMMAND. The v16 names
+// (`reasoning_level_set`, `mcp_skip`) are implemented because they are still
+// canonical, not because they are old.
 //
 // Scripted CI commands (matching what the backend sends):
 //
@@ -31,7 +34,7 @@
 //	reasoning_level_set — replies CO ok with the level echoed
 //	tool_confirm / tool_decline — replies CO ok with the call id
 //	cancel        replies CO ok
-//	mcp_decline / mcp_skip — replies CO ok
+//	mcp_authorize / mcp_decline / mcp_skip — replies CO ok
 //	(anything else) replies CO with is_error=true
 //
 // A `--session <path>` flag makes it write a session file on startup
@@ -727,6 +730,15 @@ func handleCmd(raw string) {
 		}
 		coNull(msg.CommandID)
 		quitting = true
+	case "mcp_authorize":
+		// args are "<server> <code> <redirect_uri> [iss]"; the CO names the
+		// server, as the real core's result does (the code itself never comes
+		// back — it went to the waiting MCP authorization flow).
+		server := ""
+		if fields := strings.Fields(msg.Args); len(fields) > 0 {
+			server = fields[0]
+		}
+		coOk(msg.CommandID, map[string]any{"server": server})
 	case "mcp_decline", "mcp_skip":
 		coOk(msg.CommandID, map[string]any{"server": msg.Args})
 	default:

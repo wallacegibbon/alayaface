@@ -6,7 +6,7 @@
 cancel
 continue
 fork
-mcp_confirm
+mcp_authorize
 mcp_decline
 mcp_skip
 model_load

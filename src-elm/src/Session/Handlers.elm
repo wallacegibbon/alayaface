@@ -760,7 +760,7 @@ renderCommandResult name result =
         "fork" ->
             Just ("Session forked to " ++ str "path" ++ " (up to content ID " ++ String.fromInt (int "history_id") ++ ")")
 
-        "mcp_confirm" ->
+        "mcp_authorize" ->
             Just ("MCP auth code received for \"" ++ str "server" ++ "\".")
 
         "mcp_decline" ->

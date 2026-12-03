@@ -24,7 +24,7 @@ import (
 type Result struct {
 	// Code is the authorization code, or nil on failure/timeout.
 	Code *string
-	// RedirectURI is the callback URI (needed for mcp_confirm).
+	// RedirectURI is the callback URI (needed for mcp_authorize).
 	RedirectURI string
 }
 
@@ -82,7 +82,7 @@ func StartAuthFlow(serverName, authURL string, openBrowser bool, onResult func(R
 		// The http.Server can receive multiple callback-shaped requests
 		// (browser retries, keep-alive reuse). Only the first callback
 		// is processed — otherwise onResult would fire repeatedly and
-		// send duplicate mcp_confirm/mcp_decline commands.
+		// send duplicate mcp_authorize/mcp_decline commands.
 		if !handled.CompareAndSwap(false, true) {
 			writeCallbackPage(w, serverName, false)
 			return

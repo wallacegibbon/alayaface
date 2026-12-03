@@ -141,6 +141,28 @@ withToolCall =
         |> applyFrame (frame "AF" (toolCall "t1" "execute_command"))
 
 
+{-| A CO frame as this client receives it. The wire carries only `command_id`
+and `result`; the backend reader injects `name` — resolved from the CI it sent —
+so a result can be rendered without tracking command ids on the frontend.
+
+The name in it is the name THIS client sent, which is why the render table in
+`Session.Handlers` is keyed on the core's current command vocabulary: when
+AlayaCore renames a command (v20: `mcp_confirm` is `mcp_authorize`) the old name
+stops appearing here, and the transcript line is silently lost. `make
+check-protocol` guards what we SEND; these tests guard what we render.
+-}
+commandResult : String -> D.Value -> FrameEvent
+commandResult name result =
+    frame "CO"
+        (E.object
+            [ ( "command_id", E.string "cmd-1" )
+            , ( "name", E.string name )
+            , ( "result", result )
+            , ( "is_error", E.bool False )
+            ]
+        )
+
+
 tests : Test
 tests =
     describe "Session.Handlers tool frames"
@@ -715,6 +737,45 @@ tests =
                                     )
                     in
                     Expect.equal (emptySession "s1") s
+            ]
+        , describe "command result frames (CO)"
+            [ test "mcp_authorize renders the code-received line (v20 name)" <|
+                \_ ->
+                    let
+                        s =
+                            emptySession "s1"
+                                |> applyFrame
+                                    (commandResult "mcp_authorize"
+                                        (E.object [ ( "server", E.string "github" ) ])
+                                    )
+                    in
+                    contains "MCP auth code received for \"github\"" (msgContent s)
+            , test "mcp_decline renders the declined line" <|
+                \_ ->
+                    let
+                        s =
+                            emptySession "s1"
+                                |> applyFrame
+                                    (commandResult "mcp_decline"
+                                        (E.object [ ( "server", E.string "github" ) ])
+                                    )
+                    in
+                    contains "MCP authorization for \"github\" declined" (msgContent s)
+            , test "the name AlayaCore retired in v20 renders nothing" <|
+                \_ ->
+                    -- `mcp_confirm` was renamed, not aliased. A render arm kept
+                    -- for it would be a name no v20 core ever answers with —
+                    -- dead code that also hides the fact that the live name
+                    -- has no arm at all.
+                    let
+                        s =
+                            emptySession "s1"
+                                |> applyFrame
+                                    (commandResult "mcp_confirm"
+                                        (E.object [ ( "server", E.string "github" ) ])
+                                    )
+                    in
+                    Expect.equal 0 (List.length s.messages)
             ]
         ]
 

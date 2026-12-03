@@ -162,7 +162,7 @@ async fn start_mcp_auth_inner(
     Ok(filled_url)
 }
 
-/// Send the OAuth result to the session as an mcp_confirm/mcp_decline
+/// Send the OAuth result to the session as an mcp_authorize/mcp_decline
 /// command. Runs on Tauri's async runtime (never creates its own).
 fn send_mcp_result(
     sessions_arc: &std::sync::Arc<tokio::sync::Mutex<std::collections::HashMap<String, session::SessionHandle>>>,
@@ -180,8 +180,8 @@ fn send_mcp_result(
         match code {
             Some(c) => {
                 let input = format!("{} {} {}", server_name, c, redirect_uri);
-                log::info!("[mcp_auth] Sending mcp_confirm: {}", input);
-                crate::commands::send_cmd(&sessions, session_id, "mcp_confirm", &input).await?;
+                log::info!("[mcp_auth] Sending mcp_authorize: {}", input);
+                crate::commands::send_cmd(&sessions, session_id, "mcp_authorize", &input).await?;
             }
             None => {
                 log::info!("[mcp_auth] Auth failed/cancelled — sending mcp_decline {}", server_name);

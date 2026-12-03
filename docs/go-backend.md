@@ -315,8 +315,12 @@ way AlayaCore's parser does not understand) and the silent loss of `auth-scopes`
 Rust uses a non-blocking `TcpListener 127.0.0.1:0` poll loop; Go uses
 `net.Listen("tcp", "127.0.0.1:0")` + a small http.Server (or a hand-rolled handler).
 Logic aligned: random state → replace `{{redirect_uri}}`/`{{state}}` → open browser →
-validate state/code in callback → send `mcp_confirm`/`mcp_decline` (CI command) →
-return the filled URL. 5-minute timeout fallback via `context.WithTimeout` closing the server.
+validate state/code in callback → send `mcp_authorize`/`mcp_decline` (CI command) →
+return the filled URL. 5-minute timeout fallback via `context.WithTimeout` closing
+the server. (`mcp_authorize` is AlayaCore v20's name; it was `mcp_confirm` before,
+and the core ships no alias — a client still sending the old name gets
+`REQUEST_UNKNOWN_COMMAND`, so the flow looks like it worked and the server is
+never authorized. `TestIntegrationMcpAuthorizeCompletesTheFlow` is the check.)
 
 ### 6.7 Other plain commands
 presets / settings / fs are pure filesystem operations — direct ports;
